@@ -17,7 +17,7 @@ def fetch_chip(bounds, scene_start, scene_end, out_path, backend="openeo.dataspa
     cube = conn.load_collection(
         "SENTINEL1_GRD",
         spatial_extent={"west": west, "south": south, "east": east, "north": north, "crs": "EPSG:4326"},
-        temporal_extent=[t0.isoformat(), t1.isoformat()],
+        temporal_extent=[t0.strftime("%Y-%m-%dT%H:%M:%SZ"), t1.strftime("%Y-%m-%dT%H:%M:%SZ")],
         bands=["VV", "VH"],
         properties=[openeo.collection_property("polarisation") == "VV&VH"],
     )

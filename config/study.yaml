@@ -2,15 +2,15 @@
 aoi_file: config/aoi.geojson
 
 search:
-  start: "2025-06-01"          # narrow to the chosen day (+/- 1 day) in Step 3
-  end: "2025-08-31"
+  start: "2026-06-14"          # narrow to the chosen day (+/- 1 day) in Step 3
+  end: "2026-06-16"
   stac_url: "https://stac.dataspace.copernicus.eu/v1"
   collection: "sentinel-1-grd"
 
 pilot:
-  scene_id: null               # filled in Step 3
-  scene_start: null            # e.g. "2025-07-10T04:06:12Z"
-  scene_end: null
+  scene_id: "S1A_IW_GRDH_1SDV_20260615T155229_20260615T155254_064982_08307E_C111"              # filled in Step 3
+  scene_start: "2026-06-15T15:52:29Z"            # e.g. "2025-07-10T04:06:12Z"
+  scene_end: "2026-06-15T15:52:54Z"
 
 fetch:
   openeo_backend: "openeo.dataspace.copernicus.eu"

@@ -38,9 +38,19 @@ def load_gfw_detections(csv_path, bounds, t_start=None, t_end=None, tolerance_s=
         df = df[(df["timestamp"] >= _utc(t_start) - pad) & (df["timestamp"] <= _utc(t_end) + pad)]
     df = df.reset_index(drop=True)
 
+    cat_col = _find_col(df.columns, ["matched_category"])
     id_col = _find_col(df.columns, ["ssvid", "mmsi", "vessel_id"])
-    df["matched"] = df[id_col].notna() if id_col else pd.NA
-    df["matched"] = df["matched"].astype("boolean")
+    if cat_col:
+        cat = df[cat_col].astype("string").str.lower()
+        is_unmatched = (cat == "unmatched").fillna(False).to_numpy(dtype=bool)
+        has_category = cat.notna().to_numpy(dtype=bool)
+        matched = pd.array([pd.NA] * len(df), dtype="boolean")
+        matched[is_unmatched] = False
+        matched[has_category & ~is_unmatched] = True
+        df["matched"] = matched
+    else:
+        df["matched"] = (df[id_col].notna() if id_col else pd.NA)
+        df["matched"] = df["matched"].astype("boolean")
 
     return gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df["lon"], df["lat"]), crs="EPSG:4326")
 

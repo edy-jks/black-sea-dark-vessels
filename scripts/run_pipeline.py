@@ -19,12 +19,16 @@ def cmd_gfw_summary(cfg):
 
     aoi = load_aoi(cfg)
     gfw = load_gfw_detections(repo_path(cfg["gfw"]["detections_csv"]), aoi.bounds)
+
     print(f"{len(gfw)} GFW detections inside the AOI bounding box")
     print("Columns:", list(gfw.columns))
-    counts = (gfw.groupby([gfw["timestamp"].dt.date.rename("date"),
-                           gfw["timestamp"].dt.hour.rename("hour_utc")])
-                 .size().sort_values(ascending=False).head(15))
-    print(counts.to_string())
+
+    if "scene_id" in gfw.columns:
+        by_scene = (gfw.groupby("scene_id").agg(n=("scene_id", "size"), first=("timestamp", "min"), last=("timestamp", "max"), n_ais_matched=("matched", "sum")).sort_values("n", ascending=False).head(15))
+        print(by_scene.to_string())
+    else:
+        counts = (gfw.groupby([gfw["timestamp"].dt.date.rename("date"), gfw["timestamp"].dt.hour.rename("hour_utc")]).size().sort_values(ascending=False).head(15))
+        print(counts.to_string())
 
 
 def cmd_search(cfg):

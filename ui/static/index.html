@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DarkWake · Pilot console</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="i-data" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+    <symbol id="i-results" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><polyline points="6 15 12 9 18 15"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" class="ico-lg"><path d="M2 15c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 5 3"/><path d="M2 20c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 5 3" opacity=".5"/><circle cx="12" cy="6" r="2.2"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">DarkWake</div>
+        <div class="brand-sub">Black Sea pilot console</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-page="pipeline"><svg class="ico"><use href="#i-play"/></svg><span>Pipeline</span></button>
+      <button class="nav-item" data-page="data"><svg class="ico"><use href="#i-data"/></svg><span>Data &amp; scene</span></button>
+      <button class="nav-item" data-page="settings"><svg class="ico"><use href="#i-settings"/></svg><span>Settings</span></button>
+      <button class="nav-item" data-page="results"><svg class="ico"><use href="#i-results"/></svg><span>Results</span></button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="env"><span class="dot"></span><span id="envText">Connecting…</span></div>
+      <div class="foot-actions">
+        <button class="icon-btn" id="themeBtn" title="Switch light / dark"><svg class="ico"><use href="#i-moon"/></svg></button>
+        <button class="icon-btn" id="quitBtn" title="Quit the console"><svg class="ico"><use href="#i-power"/></svg></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle">Pipeline</h1>
+        <p id="pageSub" class="muted"></p>
+      </div>
+      <div class="top-right">
+        <div id="runPill" class="pill idle"><span class="pdot"></span><span id="runText">Idle</span></div>
+        <button id="stopBtn" class="btn danger small hidden">Stop</button>
+      </div>
+    </header>
+
+    <div class="pages">
+      <!-- PIPELINE -->
+      <section id="page-pipeline" class="page active">
+        <div class="hero card">
+          <div class="hero-main">
+            <div class="eyebrow">Current scene</div>
+            <div id="heroScene" class="hero-scene mono">Not chosen yet</div>
+            <div id="heroMeta" class="muted"></div>
+          </div>
+          <div class="hero-actions">
+            <button id="chainBtn" class="btn primary">Detect → Validate</button>
+          </div>
+        </div>
+
+        <div id="steps" class="steps"></div>
+
+        <div class="card">
+          <div class="card-head"><h3>Project files</h3><span class="muted small-text">Updated automatically</span></div>
+          <div id="fileList" class="file-list"></div>
+        </div>
+      </section>
+
+      <!-- DATA -->
+      <section id="page-data" class="page">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>GFW raw files</h3></div>
+            <p class="muted">Monthly files you downloaded from the Global Fishing Watch portal. Tick the ones to cut down to your study area.</p>
+            <div id="rawList" class="check-list"></div>
+            <div class="row-end"><button id="extractBtn" class="btn primary">Extract study area</button></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Scene preview</h3><span id="previewTitle" class="muted small-text"></span></div>
+            <div id="preview" class="preview"></div>
+            <div id="legend" class="legend"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>GFW detections per scene</h3><span class="muted small-text">Click a row to preview, then choose the scene</span></div>
+          <div id="sceneTable" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Copernicus scene candidates</h3>
+            <button id="searchBtn" class="btn ghost small">Search scenes</button>
+          </div>
+          <div id="candTable" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Sentinel-1 chip</h3>
+            <button id="chipBtn" class="btn ghost small">Check chip</button>
+          </div>
+          <div id="chipInfo" class="muted">Run the check after fetching the chip.</div>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="page-settings" class="page">
+        <div id="settingsForm"></div>
+        <div class="save-bar">
+          <span class="muted small-text">Saved to config/study.yaml. A backup is kept as study.yaml.bak.</span>
+          <button id="saveBtn" class="btn primary">Save settings</button>
+        </div>
+      </section>
+
+      <!-- RESULTS -->
+      <section id="page-results" class="page">
+        <div id="resultsBody"></div>
+      </section>
+    </div>
+
+    <div id="dock" class="dock collapsed">
+      <div class="dock-head" id="dockHead">
+        <div class="dock-title"><span class="pdot" id="dockDot"></span><strong id="dockLabel">Console</strong><span id="dockTime" class="muted small-text"></span></div>
+        <div class="dock-actions">
+          <button class="icon-btn" id="copyBtn" title="Copy output"><svg class="ico"><use href="#i-copy"/></svg></button>
+          <button class="icon-btn" id="clearBtn" title="Clear"><svg class="ico"><use href="#i-trash"/></svg></button>
+          <button class="icon-btn" id="dockToggle" title="Show / hide"><svg class="ico chev"><use href="#i-chevron"/></svg></button>
+        </div>
+      </div>
+      <div id="console" class="console"><div class="ln muted-ln">The output of every step appears here.</div></div>
+    </div>
+  </main>
+</div>
+
+<div id="toasts" class="toasts"></div>
+<div id="lightbox" class="lightbox hidden"><img alt=""></div>
+<div id="goodbye" class="goodbye hidden"><div class="card"><h3>Console stopped</h3><p class="muted">You can close this window.</p></div></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
