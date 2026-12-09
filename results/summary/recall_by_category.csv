@@ -1,0 +1,11 @@
+polarisation,group,n,found,recall
+VH,cargo,18,3,0.16666666666666666
+VH,fishing,1,0,0.0
+VH,other,20,5,0.25
+VH,unknown,3,0,0.0
+VH,unmatched,4,0,0.0
+VV,cargo,18,18,1.0
+VV,fishing,1,1,1.0
+VV,other,20,20,1.0
+VV,unknown,3,3,1.0
+VV,unmatched,4,4,1.0

@@ -1,0 +1,19 @@
+{
+"type": "FeatureCollection",
+"name": "pilot_detections_VV",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{ "type": "Feature", "properties": { "detect_id": 0, "n_pixels": 6, "peak_db": -2.9301271438598633, "contrast_db": 13.205742793493513, "approx_length_m": 30.0 }, "geometry": { "type": "Point", "coordinates": [ 28.986412065328182, 44.216379259172783 ] } },
+{ "type": "Feature", "properties": { "detect_id": 1, "n_pixels": 4, "peak_db": -4.4441466331481934, "contrast_db": 11.690425694868196, "approx_length_m": 20.0 }, "geometry": { "type": "Point", "coordinates": [ 28.987769141963657, 44.215774785756494 ] } },
+{ "type": "Feature", "properties": { "detect_id": 2, "n_pixels": 27, "peak_db": 5.9554057121276855, "contrast_db": 21.971271181106562, "approx_length_m": 90.0 }, "geometry": { "type": "Point", "coordinates": [ 28.915430926148264, 44.204833109581159 ] } },
+{ "type": "Feature", "properties": { "detect_id": 3, "n_pixels": 5, "peak_db": -3.3413481712341309, "contrast_db": 13.5080320547839, "approx_length_m": 30.0 }, "geometry": { "type": "Point", "coordinates": [ 28.923388704005671, 44.105608719045122 ] } },
+{ "type": "Feature", "properties": { "detect_id": 4, "n_pixels": 52, "peak_db": 13.369332313537598, "contrast_db": 29.950918828659336, "approx_length_m": 100.0 }, "geometry": { "type": "Point", "coordinates": [ 28.90265973885634, 44.103540640167303 ] } },
+{ "type": "Feature", "properties": { "detect_id": 5, "n_pixels": 8, "peak_db": -0.42547023296356201, "contrast_db": 16.574634655968076, "approx_length_m": 30.0 }, "geometry": { "type": "Point", "coordinates": [ 28.853292028332206, 44.08025027477769 ] } },
+{ "type": "Feature", "properties": { "detect_id": 6, "n_pixels": 6, "peak_db": -2.640958309173584, "contrast_db": 14.58331603163575, "approx_length_m": 40.0 }, "geometry": { "type": "Point", "coordinates": [ 28.843153645856052, 44.064498127875211 ] } },
+{ "type": "Feature", "properties": { "detect_id": 7, "n_pixels": 123, "peak_db": 13.795737266540527, "contrast_db": 30.579020341888757, "approx_length_m": 210.0 }, "geometry": { "type": "Point", "coordinates": [ 28.978168460852107, 44.052906090810481 ] } },
+{ "type": "Feature", "properties": { "detect_id": 8, "n_pixels": 71, "peak_db": 12.789039611816406, "contrast_db": 28.418391107535776, "approx_length_m": 150.0 }, "geometry": { "type": "Point", "coordinates": [ 28.991989492178909, 44.035687191285369 ] } },
+{ "type": "Feature", "properties": { "detect_id": 9, "n_pixels": 18, "peak_db": 0.40183362364768982, "contrast_db": 18.381524014766114, "approx_length_m": 60.0 }, "geometry": { "type": "Point", "coordinates": [ 28.855934629807845, 44.035223490579661 ] } },
+{ "type": "Feature", "properties": { "detect_id": 10, "n_pixels": 121, "peak_db": 12.498138427734375, "contrast_db": 28.145704172282926, "approx_length_m": 220.0 }, "geometry": { "type": "Point", "coordinates": [ 28.970793541753419, 44.017174729897611 ] } },
+{ "type": "Feature", "properties": { "detect_id": 11, "n_pixels": 90, "peak_db": 16.374700546264648, "contrast_db": 31.520816967526486, "approx_length_m": 150.0 }, "geometry": { "type": "Point", "coordinates": [ 28.969689697822179, 43.981056988679143 ] } }
+]
+}

@@ -69,9 +69,11 @@ const PAGES = {
 const STEPS = [
   { id: "gfw-summary", title: "GFW summary", desc: "Count the GFW detections per scene inside the study area." },
   { id: "search", title: "Search scenes", desc: "Find Sentinel-1 scenes in the Copernicus catalogue that cover the area." },
-  { id: "fetch", title: "Fetch chip", desc: "Calibrate on the Copernicus server and download a small clipped GeoTIFF." },
-  { id: "detect", title: "Detect vessels", desc: "Run the CFAR detector on the VV and VH bands." },
-  { id: "validate", title: "Validate vs GFW", desc: "Match detections with GFW, compute precision and recall, draw the figures." },
+  { id: "fetch", title: "Fetch chip", desc: "Current scene: calibrate on the Copernicus server and download a small clipped GeoTIFF." },
+  { id: "detect", title: "Detect vessels", desc: "Current scene: run the CFAR detector on the VV and VH bands." },
+  { id: "validate", title: "Validate vs GFW", desc: "Current scene: match with GFW, compute precision and recall, draw figures and image crops." },
+  { id: "batch", title: "Run all scenes", desc: "Fetch, detect and validate every scene that has GFW detections. Takes a few minutes per scene." },
+  { id: "analyze", title: "Analyze all scenes", desc: "Pooled metrics, threshold sweep, recall by vessel length and the figures for the paper." },
   { id: "tests", title: "Run tests", desc: "Check that the code behaves as expected (pytest)." },
 ];
 const STATE_LABEL = { ready: "Ready", done: "Done", error: "Failed", blocked: "Waiting", running: "Running" };
@@ -130,7 +132,7 @@ function renderStatus() {
         h("span", { class: "badge " + stateName }, isRunning ? h("span", { class: "spinner" }) : null, STATE_LABEL[stateName])),
       h("p", { text: m.desc }),
       h("div", { class: "step-foot" },
-        h("span", { class: "hint", text: st.state === "blocked" ? st.hint : "" }),
+        h("span", { class: st.state === "blocked" ? "hint" : "muted small-text", text: st.state === "blocked" ? st.hint : (st.info || "") }),
         h("button", { class: "btn " + (stateName === "ready" ? "primary" : "ghost") + " small", disabled, onclick: () => runStep(m.id) }, "Run")));
   }));
 
@@ -375,6 +377,23 @@ function drawPreview(points, id) {
     return n;
   };
   add("rect", { x: padL, y: pad, width: W, height: H, rx: 10, fill: "none", stroke: "currentColor", "stroke-opacity": .25 });
+  add("text", {
+    x: padL + W / 2,
+    y: 17,
+    "font-size": 12,
+    "font-weight": 650,
+    "text-anchor": "middle",
+    fill: "currentColor"
+  }, "Study area · GFW vessel detections");
+
+  add("text", {
+    x: padL + W / 2,
+    y: pad + 14,
+    "font-size": 10.5,
+    "text-anchor": "middle",
+    fill: "currentColor",
+    "fill-opacity": .55
+  }, "North ↑");
   for (let i = 1; i < 4; i++) {
     add("line", { x1: padL + (W * i) / 4, y1: pad, x2: padL + (W * i) / 4, y2: pad + H, stroke: "currentColor", "stroke-opacity": .08 });
     add("line", { x1: padL, y1: pad + (H * i) / 4, x2: padL + W, y2: pad + (H * i) / 4, stroke: "currentColor", "stroke-opacity": .08 });
@@ -387,10 +406,39 @@ function drawPreview(points, id) {
   for (const p of points) {
     const x = padL + ((p.lon - aoi.west) / (aoi.east - aoi.west)) * W;
     const y = pad + H - ((p.lat - aoi.south) / (aoi.north - aoi.south)) * H;
-    const r = p.length_m ? Math.min(11, 4 + p.length_m / 20) : 5;
+    const length = p.length_m ? Math.min(28, 8 + p.length_m / 8) : 10;
+    const width = Math.max(4, length * 0.22);
+    const color = CAT_COLORS[p.category] || CAT_COLORS.unknown;
+
     used.add(p.category);
-    const c = add("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r, fill: CAT_COLORS[p.category] || CAT_COLORS.unknown, "fill-opacity": .75, stroke: "#fff", "stroke-width": 1.5 });
-    c.append(Object.assign(document.createElementNS(ns, "title"), { textContent: `${p.category}${p.length_m ? ", " + Math.round(p.length_m) + " m" : ""}` }));
+
+    // Small top-down vessel silhouette
+    const vessel = add("g", {
+      transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})`,
+      "fill-opacity": .82
+    });
+
+    add("path", {
+      d: `
+    M 0 ${-length / 2}
+    L ${width / 2} ${length * 0.18}
+    L ${width * 0.38} ${length / 2}
+    L ${-width * 0.38} ${length / 2}
+    L ${-width / 2} ${length * 0.18}
+    Z
+  `,
+      fill: color,
+      stroke: "#fff",
+      "stroke-width": 1.2
+    });
+
+    vessel.append(svg.lastChild);
+
+    vessel.append(
+      Object.assign(document.createElementNS(ns, "title"), {
+        textContent: `${p.category}${p.length_m ? ", " + Math.round(p.length_m) + " m" : ""}`
+      })
+    );
   }
   box.replaceChildren(svg);
   box.style.color = "var(--text)";
@@ -427,30 +475,38 @@ async function checkChip() {
 
 /* ====================================================================== settings page */
 const SETTINGS = [
-  { title: "Scene", fields: [
-    { key: "pilot.scene_id", label: "Scene ID", wide: true, ph: "S1A_IW_GRDH_1SDV_..." },
-    { key: "pilot.scene_start", label: "Scene start (UTC)", ph: "2026-06-15T15:52:29Z", hint: "Format YYYY-MM-DDTHH:MM:SSZ" },
-    { key: "pilot.scene_end", label: "Scene end (UTC)", ph: "2026-06-15T15:52:54Z" },
-    { key: "search.start", label: "Search from", ph: "YYYY-MM-DD" },
-    { key: "search.end", label: "Search to", ph: "YYYY-MM-DD" },
-  ] },
-  { title: "Download", fields: [
-    { key: "fetch.resolution_m", label: "Pixel size (m)", type: "number", step: 1, hint: "10 m is the finest. Larger pixels give a smaller file." },
-  ] },
-  { title: "Detector (CFAR)", fields: [
-    { key: "cfar.guard_px", label: "Guard window (px)", type: "number", step: 2, hint: "Odd number. 41 px = 410 m at 10 m pixels." },
-    { key: "cfar.background_px", label: "Background window (px)", type: "number", step: 2, hint: "Odd number, larger than the guard window." },
-    { key: "cfar.k", label: "Threshold k", type: "number", step: 0.5, hint: "Higher = fewer false alarms, more missed vessels." },
-    { key: "cfar.min_db.VV", label: "Minimum VV (dB)", type: "number", step: 0.5, hint: "Pixels darker than this are never flagged." },
-    { key: "cfar.min_db.VH", label: "Minimum VH (dB)", type: "number", step: 0.5 },
-    { key: "cfar.min_pixels", label: "Minimum pixels", type: "number", step: 1, hint: "Smaller groups are discarded." },
-    { key: "cfar.max_pixels", label: "Maximum pixels", type: "number", step: 10 },
-    { key: "cfar.merge_dilate_px", label: "Merge distance (px)", type: "number", step: 1, hint: "Flagged pixels this close are one vessel." },
-  ] },
-  { title: "Validation", fields: [
-    { key: "validate.primary_distance_m", label: "Main match radius (m)", type: "number", step: 10, hint: "Must be one of the radii below." },
-    { key: "validate.match_distances_m", label: "Match radii (m)", hint: "Comma separated, for example 100, 200, 300" },
-  ] },
+  {
+    title: "Scene", fields: [
+      { key: "pilot.scene_id", label: "Scene ID", wide: true, ph: "S1A_IW_GRDH_1SDV_..." },
+      { key: "pilot.scene_start", label: "Scene start (UTC)", ph: "2026-06-15T15:52:29Z", hint: "Format YYYY-MM-DDTHH:MM:SSZ" },
+      { key: "pilot.scene_end", label: "Scene end (UTC)", ph: "2026-06-15T15:52:54Z" },
+      { key: "search.start", label: "Search from", ph: "YYYY-MM-DD" },
+      { key: "search.end", label: "Search to", ph: "YYYY-MM-DD" },
+    ]
+  },
+  {
+    title: "Download", fields: [
+      { key: "fetch.resolution_m", label: "Pixel size (m)", type: "number", step: 1, hint: "10 m is the finest. Larger pixels give a smaller file." },
+    ]
+  },
+  {
+    title: "Detector (CFAR)", fields: [
+      { key: "cfar.guard_px", label: "Guard window (px)", type: "number", step: 2, hint: "Odd number. 41 px = 410 m at 10 m pixels." },
+      { key: "cfar.background_px", label: "Background window (px)", type: "number", step: 2, hint: "Odd number, larger than the guard window." },
+      { key: "cfar.k", label: "Threshold k", type: "number", step: 0.5, hint: "Higher = fewer false alarms, more missed vessels." },
+      { key: "cfar.min_db.VV", label: "Minimum VV (dB)", type: "number", step: 0.5, hint: "Pixels darker than this are never flagged." },
+      { key: "cfar.min_db.VH", label: "Minimum VH (dB)", type: "number", step: 0.5 },
+      { key: "cfar.min_pixels", label: "Minimum pixels", type: "number", step: 1, hint: "Smaller groups are discarded." },
+      { key: "cfar.max_pixels", label: "Maximum pixels", type: "number", step: 10 },
+      { key: "cfar.merge_dilate_px", label: "Merge distance (px)", type: "number", step: 1, hint: "Flagged pixels this close are one vessel." },
+    ]
+  },
+  {
+    title: "Validation", fields: [
+      { key: "validate.primary_distance_m", label: "Main match radius (m)", type: "number", step: 10, hint: "Must be one of the radii below." },
+      { key: "validate.match_distances_m", label: "Match radii (m)", hint: "Comma separated, for example 100, 200, 300" },
+    ]
+  },
 ];
 
 const dig = (obj, path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
@@ -492,55 +548,160 @@ async function saveSettings() {
 }
 
 /* ====================================================================== results page */
+const fmtCell = (v) => v == null ? "–" : (typeof v === "number" && !Number.isInteger(v) ? v.toFixed(3) : String(v));
+
+const collapseButton = (body, collapsed = true) => {
+  const button = h("button", {
+    class: "collapse-btn",
+    type: "button",
+    title: collapsed ? "Expand" : "Collapse",
+    "aria-expanded": String(!collapsed)
+  }, h("span", { class: "collapse-arrow", text: collapsed ? "↓" : "↑" }));
+
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const nowCollapsed = body.classList.toggle("collapsed");
+    button.setAttribute("aria-expanded", String(!nowCollapsed));
+    button.title = nowCollapsed ? "Expand" : "Collapse";
+    button.querySelector(".collapse-arrow").textContent = nowCollapsed ? "↓" : "↑";
+  });
+  return button;
+};
+
+const metricRow = (name, v) => h("div", { class: "metric" },
+  h("div", { class: "top" },
+    h("span", { class: "name", text: name }),
+    h("span", { class: "val", text: fmtPct(v) })),
+  h("div", { class: "track" },
+    h("div", { class: "fill", style: `width:${v == null ? 0 : Math.round(v * 100)}%` })));
+
+function kpiCard(title, badge, m, extra = [], collapsed = true) {
+  const body = h("div", { class: "collapsible-body" + (collapsed ? " collapsed" : "") },
+    metricRow("Precision", m.precision),
+    metricRow("Recall", m.recall),
+    metricRow("F1 score", m.f1),
+    h("div", { class: "counts" },
+      h("span", { class: "badge ok", text: m.tp + " matched" }),
+      h("span", { class: "badge bad", text: m.fp + " ours only" }),
+      h("span", { class: "badge warn", text: m.fn + " GFW only" }),
+      ...extra));
+
+  return h("div", { class: "card kpi" },
+    h("div", { class: "card-head kpi-head" },
+      h("h3", {}, title, h("span", { class: "badge", text: badge })),
+      collapseButton(body, collapsed)),
+    body);
+}
+
+function tableNode(cols, rows) {
+  return h("div", { class: "table-wrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, cols.map(([, t], i) => h("th", { class: i > 1 ? "num" : "", text: t })))),
+    h("tbody", {}, rows.map((m) => h("tr", {}, cols.map(([k], i) =>
+      h("td", { class: i > 1 ? "num" : "", text: fmtCell(m[k]) })))))));
+}
+
+function collapsibleCard(title, node, collapsed = true) {
+  const body = h("div", { class: "collapsible-body" + (collapsed ? " collapsed" : "") }, node);
+  return h("div", { class: "card" },
+    h("div", { class: "card-head collapsible-head" },
+      h("h3", { text: title }),
+      collapseButton(body, collapsed)),
+    body);
+}
+
+const galleryOf = (figs) => h("div", { class: "gallery" }, figs.map((f) =>
+  h("div", { class: "card shot", onclick: () => openLightbox(f.url + "?t=" + f.mtime) },
+    h("img", { src: f.url + "?t=" + f.mtime, alt: f.label, loading: "lazy" }),
+    h("div", { class: "cap" },
+      h("span", { text: f.label }),
+      h("span", { class: "muted small-text", text: "Click to enlarge" })))));
+
+const introBlock = (title, text) => h("div", { class: "results-intro" },
+  h("h3", { text: title }),
+  h("p", { class: "muted", text }));
+
+const sectionHead = (title, sub) => h("div", { class: "section-head" },
+  h("h2", { text: title }),
+  h("p", { class: "muted", text: sub }));
+
+const METRIC_COLS = [
+  ["polarisation", "Band"], ["max_distance_m", "Radius (m)"], ["n_ours", "Ours"], ["n_gfw", "GFW"],
+  ["tp", "TP"], ["fp", "FP"], ["fn", "FN"], ["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"],
+  ["recall_ais_matched", "Recall AIS-matched"], ["recall_ais_unmatched", "Recall AIS-unmatched"]
+];
+const SELECTED_COLS = [
+  ["polarisation", "Band"], ["k_selected", "Chosen k"], ["tuning_scenes", "Tuning scenes"], ["test_scenes", "Test scenes"],
+  ["test_n_gfw", "GFW vessels (test)"], ["test_precision", "Precision (test)"], ["test_recall", "Recall (test)"], ["test_f1", "F1 (test)"]
+];
+const PER_SCENE_COLS = [
+  ["scene", "Scene"], ["polarisation", "Band"], ["n_ours", "Ours"], ["n_gfw", "GFW"], ["tp", "TP"], ["fp", "FP"], ["fn", "FN"],
+  ["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"]
+];
+
 async function loadResults() {
   const box = $("#resultsBody");
   try {
     const r = await api("/api/results");
-    if (!r.metrics.length && !r.figures.length) {
+    const S = r.summary;
+    const sections = [];
+
+    /* ---- all scenes: the headline result of the paper ---- */
+    if (S.pooled.length) {
+      sections.push(sectionHead("All scenes", `Pooled over every processed scene, match radius ${r.primary_distance_m} m`));
+      sections.push(h("div", { class: "kpis" }, S.pooled.map((m) =>
+        kpiCard(m.polarisation + " band",
+          S.per_scene.filter((x) => x.polarisation === m.polarisation).length + " scenes", m, [], false))));
+      if (S.selected.length) {
+        sections.push(collapsibleCard("Threshold k chosen on the tuning scenes and checked on the other scenes",
+          tableNode(SELECTED_COLS, S.selected), false));
+      }
+      if (S.figures.length) {
+        sections.push(introBlock("Summary figures",
+          "Precision and recall against the threshold, and recall by vessel length and category. Click an image to enlarge it."));
+        sections.push(galleryOf(S.figures));
+      }
+      sections.push(collapsibleCard("Per scene", tableNode(PER_SCENE_COLS, S.per_scene), true));
+    }
+
+    /* ---- the scene currently chosen ---- */
+    if (r.metrics.length || r.figures.length) {
+      sections.push(sectionHead("Current scene", r.scene ? r.scene.split("_").slice(0, 5).join("_") : ""));
+      if (r.figures.length) {
+        sections.push(introBlock("Detection results",
+          "These graphics show the detection results produced by the pipeline for this scene, including image crops of matched, extra and missed vessels. Click an image to enlarge it."));
+        sections.push(galleryOf(r.figures));
+      }
+      const primary = r.metrics.filter((m) => m.max_distance_m === r.primary_distance_m);
+      sections.push(h("div", { class: "kpis" }, primary.map((m) =>
+        kpiCard(m.polarisation + " band", "match radius " + m.max_distance_m + " m", m,
+          r.counts[m.polarisation] != null
+            ? [h("span", { class: "badge", text: r.counts[m.polarisation] + " detections found" })]
+            : [], true))));
+      sections.push(collapsibleCard("All metrics", tableNode(METRIC_COLS, r.metrics), true));
+    }
+
+    if (!sections.length) {
       box.replaceChildren(h("div", { class: "card state-empty" },
         h("h3", { text: "No results yet" }),
-        h("p", { class: "muted", text: "Run Detect and then Validate on the Pipeline page. The numbers and figures will appear here." })));
+        h("p", { class: "muted", text: "Run Detect and Validate for one scene, or Run all scenes and then Analyze all scenes on the Pipeline page. The numbers and figures will appear here." })));
       return;
     }
-    const primary = r.metrics.filter((m) => m.max_distance_m === r.primary_distance_m);
-    const kpis = h("div", { class: "kpis" }, primary.map((m) => {
-      const metric = (name, v) => h("div", { class: "metric" },
-        h("div", { class: "top" }, h("span", { class: "name", text: name }), h("span", { class: "val", text: fmtPct(v) })),
-        h("div", { class: "track" }, h("div", { class: "fill", style: `width:${v == null ? 0 : Math.round(v * 100)}%` })));
-      return h("div", { class: "card kpi" },
-        h("h3", {}, m.polarisation + " band", h("span", { class: "badge", text: "match radius " + m.max_distance_m + " m" })),
-        metric("Precision", m.precision), metric("Recall", m.recall), metric("F1 score", m.f1),
-        h("div", { class: "counts" },
-          h("span", { class: "badge ok", text: m.tp + " matched" }),
-          h("span", { class: "badge bad", text: m.fp + " ours only" }),
-          h("span", { class: "badge warn", text: m.fn + " GFW only" }),
-          r.counts[m.polarisation] != null ? h("span", { class: "badge", text: r.counts[m.polarisation] + " detections found" }) : null));
-    }));
 
-    const cols = [["polarisation", "Band"], ["max_distance_m", "Radius (m)"], ["n_ours", "Ours"], ["n_gfw", "GFW"], ["tp", "TP"], ["fp", "FP"], ["fn", "FN"],
-      ["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"], ["recall_ais_matched", "Recall AIS-matched"], ["recall_ais_unmatched", "Recall AIS-unmatched"]];
-    const table = h("div", { class: "card" },
-      h("div", { class: "card-head" }, h("h3", { text: "All metrics" })),
-      h("div", { class: "table-wrap" }, h("table", {},
-        h("thead", {}, h("tr", {}, cols.map(([, t], i) => h("th", { class: i > 1 ? "num" : "", text: t })))),
-        h("tbody", {}, r.metrics.map((m) => h("tr", {}, cols.map(([k], i) => {
-          const v = m[k];
-          const txt = typeof v === "number" && !Number.isInteger(v) ? v.toFixed(3) : (v == null ? "–" : String(v));
-          return h("td", { class: i > 1 ? "num" : "", text: txt });
-        })))))));
-
-    const gallery = r.figures.length ? h("div", { class: "gallery" }, r.figures.map((f) =>
-      h("div", { class: "card shot", onclick: () => openLightbox(f.url + "?t=" + f.mtime) },
-        h("img", { src: f.url + "?t=" + f.mtime, alt: f.label, loading: "lazy" }),
-        h("div", { class: "cap" }, h("span", { text: f.label }), h("span", { class: "muted small-text", text: "Click to enlarge" }))))) : null;
-
-    const note = h("div", { class: "note" }, h("b", {}, "How to read this. "),
+    sections.push(h("div", { class: "note" },
+      h("b", {}, "How to read this. "),
       "GFW detections are a reference, not ground truth. “Ours only” also contains vessels GFW does not report (small boats), so precision is a lower bound. " +
-      "With only a few reference detections per scene these numbers show whether the pipeline works, not how good it is.");
+      "The threshold k is chosen on the tuning scenes and reported on different scenes, so the test numbers are not tuned on themselves. " +
+      "With only a few reference detections per scene these numbers show whether the pipeline works, not how good it is."));
 
-    box.replaceChildren(...[kpis, gallery, table, note].filter(Boolean).map((n, i) => { if (i) n.style.marginTop = "18px"; return n; }));
+    box.replaceChildren(...sections.map((n, i) => {
+      if (i) n.style.marginTop = "18px";
+      return n;
+    }));
   } catch (e) {
-    box.replaceChildren(h("div", { class: "card state-empty" }, h("h3", { text: "Could not load results" }), h("p", { class: "muted", text: e.message })));
+    box.replaceChildren(
+      h("div", { class: "card state-empty" },
+        h("h3", { text: "Could not load results" }),
+        h("p", { class: "muted", text: e.message })));
   }
 }
 

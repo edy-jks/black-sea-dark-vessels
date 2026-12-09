@@ -1,0 +1,5 @@
+polarisation,matched,n,n_pixels,peak_db,contrast_db,approx_length_m
+VH,False,1,16.0,15.72,48.42,50.0
+VH,True,8,6.0,5.33,38.83,40.0
+VV,False,14,22.5,4.45,19.61,75.0
+VV,True,46,72.0,11.34,30.38,150.0

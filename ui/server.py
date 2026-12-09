@@ -40,6 +40,8 @@ STEPS = {
     "fetch": ("Fetch chip", [PY, "-u", "scripts/run_pipeline.py", "fetch"]),
     "detect": ("Detect vessels", [PY, "-u", "scripts/run_pipeline.py", "detect"]),
     "validate": ("Validate vs GFW", [PY, "-u", "scripts/run_pipeline.py", "validate"]),
+    "batch": ("Run all scenes", [PY, "-u", "scripts/run_pipeline.py", "batch"]),
+    "analyze": ("Analyze all scenes", [PY, "-u", "scripts/run_pipeline.py", "analyze"]),
     "tests": ("Run tests", [PY, "-u", "-m", "pytest", "-q", "--color=no", "-p", "no:cacheprovider"]),
 }
 
@@ -84,6 +86,24 @@ def dig(cfg, dotted):
     for part in dotted.split("."):
         cur = cur[part]
     return cur
+
+
+def scene_key(cfg):
+    """'2026-06-15T15:52:29Z' -> '20260615T155229' (names the per-scene result folder)."""
+    start = cfg["pilot"].get("scene_start") or ""
+    return re.sub(r"[-:]", "", start).rstrip("Z") or None
+
+
+def scene_files(cfg):
+    key = scene_key(cfg)
+    if not key:
+        return {"key": None, "chip": "", "metrics": "", "det": {"VV": "", "VH": ""},
+                "fig": {"VV": "", "VH": ""}, "gallery": {"VV": "", "VH": ""}}
+    base = f"results/scenes/{key}"
+    return {"key": key, "chip": f"data/cache/chips/{key}.tif", "metrics": f"{base}/metrics.csv",
+            "det": {p: f"{base}/detections_{p}.csv" for p in ("VV", "VH")},
+            "fig": {p: f"{base}/overview_{p}.png" for p in ("VV", "VH")},
+            "gallery": {p: f"{base}/gallery_{p}.png" for p in ("VV", "VH")}}
 
 
 def format_value(key, value):
@@ -321,16 +341,16 @@ def file_info(label, rel):
 
 def status():
     cfg = load_cfg()
-    out = cfg["outputs"]
-    chip = cfg["fetch"]["chip_path"]
+    sf = scene_files(cfg)
     gfw = cfg["gfw"]["detections_csv"]
-    det = {pol: f'{out["detections_dir"]}/pilot_detections_{pol}.geojson' for pol in ("VV", "VH")}
-    metrics = f'{out["tables_dir"]}/pilot_metrics.csv'
-    cand = f'{out["tables_dir"]}/scene_candidates.csv'
+    cand = "results/tables/scene_candidates.csv"
     scene_ok = bool(cfg["pilot"].get("scene_start") and cfg["pilot"].get("scene_end"))
-    any_det = any(rel_exists(p) for p in det.values())
+    any_det = any(rel_exists(p) for p in sf["det"].values())
+    processed = len(list((ROOT / "results" / "scenes").glob("*/metrics.csv"))) if (ROOT / "results" / "scenes").is_dir() else 0
+    min_det = (cfg.get("batch") or {}).get("min_detections", 3)
+    total = len([sc for sc in gfw_scenes() if sc["n"] >= min_det])
 
-    def step(name, done, blocked=""):
+    def step(name, done, blocked="", info=""):
         last = LAST.get(name)
         if blocked:
             state = "blocked"
@@ -340,15 +360,19 @@ def status():
             state = "done"
         else:
             state = "ready"
-        return {"state": state, "hint": blocked}
+        return {"state": state, "hint": blocked, "info": info}
 
     steps = {
         "gfw-summary": step("gfw-summary", False, "" if rel_exists(gfw) else "Extract the GFW area first (Data page)"),
         "search": step("search", rel_exists(cand)),
-        "fetch": step("fetch", rel_exists(chip), "" if scene_ok else "Choose a scene first (Data page)"),
-        "detect": step("detect", any_det, "" if rel_exists(chip) else "Fetch the chip first"),
-        "validate": step("validate", rel_exists(metrics),
+        "fetch": step("fetch", rel_exists(sf["chip"]), "" if scene_ok else "Choose a scene first (Data page)"),
+        "detect": step("detect", any_det, "" if rel_exists(sf["chip"]) else "Fetch the chip first"),
+        "validate": step("validate", rel_exists(sf["metrics"]),
                          "" if (any_det and rel_exists(gfw) and scene_ok) else "Run detect first"),
+        "batch": step("batch", total > 0 and processed >= total, "" if total else "Extract the GFW area first (Data page)",
+                      f"{processed} of {total} scenes processed" if total else ""),
+        "analyze": step("analyze", rel_exists("results/summary/selected_k.csv"),
+                        "" if processed else "Run all scenes first"),
         "tests": step("tests", False),
     }
     current = STATE["current"]
@@ -362,10 +386,11 @@ def status():
                   "end": cfg["pilot"].get("scene_end")},
         "files": [
             file_info("GFW detections (area)", gfw),
-            file_info("Sentinel-1 chip", chip),
-            file_info("Detections VV", det["VV"]),
-            file_info("Detections VH", det["VH"]),
-            file_info("Metrics table", metrics),
+            file_info("Sentinel-1 chip (current scene)", sf["chip"]),
+            file_info("Detections VV (current scene)", sf["det"]["VV"]),
+            file_info("Detections VH (current scene)", sf["det"]["VH"]),
+            file_info("Metrics (current scene)", sf["metrics"]),
+            file_info("Summary over all scenes", "results/summary/selected_k.csv"),
         ],
         "raw_files": sorted(({"name": p.name, "size": p.stat().st_size} for p in raw.glob("*") if p.is_file()),
                             key=lambda r: r["name"]) if raw.is_dir() else [],
@@ -449,26 +474,35 @@ def read_csv_table(rel):
 
 def results():
     cfg = load_cfg()
-    out = cfg["outputs"]
+    sf = scene_files(cfg)
     counts = {}
     for pol in ("VV", "VH"):
-        p = ROOT / out["detections_dir"] / f"pilot_detections_{pol}.geojson"
-        if p.is_file():
-            try:
-                counts[pol] = len(json.loads(p.read_text(encoding="utf-8")).get("features", []))
-            except (OSError, ValueError):
-                counts[pol] = None
+        if rel_exists(sf["det"][pol]):
+            counts[pol] = len(read_csv_table(sf["det"][pol]))
     figs = []
     for pol in ("VV", "VH"):
-        rel = f'{out["figures_dir"]}/pilot_overview_{pol}.png'
+        for kind, label in (("fig", "overview"), ("gallery", "image crops")):
+            rel = sf[kind][pol]
+            if rel_exists(rel):
+                figs.append({"label": f"{pol} {label}", "url": "/files/" + rel, "mtime": (ROOT / rel).stat().st_mtime})
+    summary_figs = []
+    for name, label in (("pr_curve.png", "Precision and recall against threshold"),
+                        ("recall_by_length.png", "Recall by vessel length"),
+                        ("recall_by_category.png", "Recall by GFW category")):
+        rel = f"results/summary/{name}"
         if rel_exists(rel):
-            figs.append({"label": f"{pol} overview", "url": "/files/" + rel, "mtime": (ROOT / rel).stat().st_mtime})
+            summary_figs.append({"label": label, "url": "/files/" + rel, "mtime": (ROOT / rel).stat().st_mtime})
+    primary = cfg["validate"]["primary_distance_m"]
+    per_scene = [r for r in read_csv_table("results/summary/scene_summary.csv") if r.get("max_distance_m") == primary]
     return {
-        "metrics": read_csv_table(f'{out["tables_dir"]}/pilot_metrics.csv'),
+        "metrics": read_csv_table(sf["metrics"]) if sf["metrics"] else [],
         "counts": counts,
         "figures": figs,
-        "primary_distance_m": cfg["validate"]["primary_distance_m"],
+        "primary_distance_m": primary,
         "scene": cfg["pilot"].get("scene_id"),
+        "summary": {"pooled": read_csv_table("results/summary/pooled_metrics.csv"),
+                    "selected": read_csv_table("results/summary/selected_k.csv"),
+                    "per_scene": per_scene, "figures": summary_figs},
     }
 
 
@@ -479,7 +513,7 @@ def chip_stats():
     except ImportError as exc:
         return {"error": f"Missing package: {exc.name}"}
     cfg = load_cfg()
-    p = ROOT / cfg["fetch"]["chip_path"]
+    p = ROOT / scene_files(cfg)["chip"]
     if not p.is_file():
         return {"error": "The chip does not exist yet. Run 'Fetch chip' first."}
     with rasterio.open(p) as src:

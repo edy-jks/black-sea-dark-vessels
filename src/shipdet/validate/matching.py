@@ -26,14 +26,18 @@ def match_one_to_one(ours_xy, ref_xy, max_distance_m):
     return out
 
 
-def match_detections(ours, ref, max_distance_m):
-    """GeoDataFrames in a metric CRS with a reset index. Returns pairs, ours_only and ref_only (positional)."""
-    def xy(gdf):
-        if len(gdf) == 0:
-            return np.empty((0, 2))
-        return np.column_stack([gdf.geometry.x.to_numpy(), gdf.geometry.y.to_numpy()])
+def _xy(table):
+    """(n, 2) array of map coordinates from a table with x, y columns or from a GeoDataFrame."""
+    if len(table) == 0:
+        return np.empty((0, 2))
+    if "x" in table.columns and "y" in table.columns:
+        return np.column_stack([table["x"].to_numpy(float), table["y"].to_numpy(float)])
+    return np.column_stack([table.geometry.x.to_numpy(), table.geometry.y.to_numpy()])
 
-    pairs = pd.DataFrame(match_one_to_one(xy(ours), xy(ref), max_distance_m),
+
+def match_detections(ours, ref, max_distance_m):
+    """Tables in a metric CRS with a reset index. Returns pairs, ours_only and ref_only (positional indices)."""
+    pairs = pd.DataFrame(match_one_to_one(_xy(ours), _xy(ref), max_distance_m),
                          columns=["ours_idx", "ref_idx", "distance_m"])
     return {
         "pairs": pairs,
