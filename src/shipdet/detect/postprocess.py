@@ -25,7 +25,9 @@ def mask_to_detections(mask, db, transform, crs, bg_mean=None, merge_dilate_px=2
         w = 10.0 ** (vals / 10.0)                              # weight by linear intensity
         row = sl[0].start + float((rr * w).sum() / w.sum())
         col = sl[1].start + float((cc * w).sum() / w.sum())
-        x, y = transform * (col + 0.5, row + 0.5)              # pixel centre
+        cx, cy = col + 0.5, row + 0.5                          # pixel centre
+        x = transform.a * cx + transform.b * cy + transform.c
+        y = transform.d * cx + transform.e * cy + transform.f
         peak = float(vals.max())
         r0, c0 = int(round(row)), int(round(col))
         contrast = np.nan

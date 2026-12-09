@@ -7,11 +7,12 @@ def _window_sums(arr, size):
     return ndimage.uniform_filter(arr, size=size, mode="constant", cval=0.0) * (size * size)
 
 
-def two_parameter_cfar(db, valid, guard_px=41, background_px=81, k=5.0, min_db=None, min_valid_fraction=0.6):
-    """Two-parameter CFAR on dB values.
+def cfar_zscore(db, valid, guard_px=41, background_px=81, min_valid_fraction=0.6):
+    """Local z-score of every pixel against the ring between the guard and the background window.
 
-    A pixel is flagged when (x - mean_bg) / std_bg > k, where the background is the ring between
-    the guard window and the outer window. Returns (flag_mask, background_mean, background_std).
+    Returns (z, background_mean, background_std). z is NaN where it cannot be computed
+    (invalid pixel or too few valid pixels in the ring). The expensive part runs once,
+    so the threshold k can then be varied cheaply (see analysis/sweep.py).
     """
     if guard_px % 2 == 0 or background_px % 2 == 0 or guard_px >= background_px:
         raise ValueError("guard_px and background_px must be odd, with guard_px < background_px")
@@ -30,7 +31,20 @@ def two_parameter_cfar(db, valid, guard_px=41, background_px=81, k=5.0, min_db=N
         z = (db - mean) / std
 
     ring_area = background_px ** 2 - guard_px ** 2
-    flagged = valid & (n >= min_valid_fraction * ring_area) & np.isfinite(z) & (z > k)
+    ok = valid & (n >= min_valid_fraction * ring_area) & np.isfinite(z)
+    return np.where(ok, z, np.nan), mean, std
+
+
+def two_parameter_cfar(db, valid, guard_px=41, background_px=81, k=5.0, min_db=None, min_valid_fraction=0.6):
+    """Two-parameter CFAR on dB values.
+
+    A pixel is flagged when (x - mean_bg) / std_bg > k, where the background is the ring between
+    the guard window and the outer window. Returns (flag_mask, background_mean, background_std).
+    """
+    z, mean, std = cfar_zscore(db, valid, guard_px, background_px, min_valid_fraction)
+    with np.errstate(invalid="ignore"):
+        flagged = z > k
     if min_db is not None:
-        flagged &= db > min_db
+        with np.errstate(invalid="ignore"):
+            flagged &= db > min_db
     return flagged, mean, std
